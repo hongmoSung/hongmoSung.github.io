@@ -58,5 +58,3 @@ WHERE Variable_name IN ('Innodb_buffer_pool_read_requests', 'Innodb_buffer_pool_
 읽기 요청 **1,000번당 약 9번**은 버퍼 풀에서 페이지를 찾지 못했다. 나머지는 버퍼 풀에서 처리했으므로 적중률은 약 **99.13%**다. 이 값은 서버 전체의 누적값이고, 쿼리 하나가 여러 페이지를 읽을 수 있다. [MySQL 서버 상태 변수](https://dev.mysql.com/doc/refman/8.4/en/server-status-variables.html){: target="_blank" rel="noopener" }
 
 느려진 구간을 보고 싶다면 구간 전후에 같은 명령을 실행해 두 값의 증가량을 비교한다. 예를 들어 `Innodb_buffer_pool_reads`가 1,143에서 1,163으로 늘었다면 그 사이에 서버 전체에서 버퍼 풀 미스가 20번 발생한 것이다. 파일 읽기는 설정에 따라 운영체제 캐시에서 처리될 수도 있으니, 같은 시간대의 쿼리 지연과 스토리지 읽기 지연도 함께 본다. [MySQL InnoDB I/O 설정](https://dev.mysql.com/doc/refman/8.4/en/innodb-parameters.html#sysvar_innodb_flush_method){: target="_blank" rel="noopener" }
-
-같은 실행 계획인지 확인하는 방법은 [MySQL EXPLAIN과 EXPLAIN ANALYZE]({% post_url /database/mysql/2026-12-01-mysql-explain %}){: target="_blank" rel="noopener" }에 이어진다.
