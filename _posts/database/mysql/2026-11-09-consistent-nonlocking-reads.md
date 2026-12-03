@@ -12,169 +12,56 @@ excerpt: "MySQL 8.4의 일관된 비잠금 읽기와 스냅샷 기준 시점, �
 
 ## 일관된 비잠금 읽기란?
 
-[일관된 읽기(consistent read)](https://dev.mysql.com/doc/refman/8.4/en/glossary.html#glos_consistent_read){: target="_blank" rel="noopener" }는 `InnoDB`가 다중 버전 동시성 제어(MVCC)를 사용해 스냅샷에서 볼 수 있는 데이터 버전을 읽는다는 뜻입니다. 같은 트랜잭션에서 직접 변경한 내용은 커밋 전에도 볼 수 있습니다.
+[일관된 읽기(consistent read)](https://dev.mysql.com/doc/refman/8.4/en/glossary.html#glos_consistent_read){: target="_blank" rel="noopener" }는 `InnoDB`가 다중 버전 동시성 제어(MVCC)를 사용해 한 번의 조회에서 모든 행을 같은 스냅샷 기준으로 읽는 방식입니다. 조회 도중 다른 트랜잭션이 커밋해도, 각 행에서 볼 수 있는 버전은 스냅샷을 만들 때 정해진 기준에 따라 선택합니다.
 
 비잠금 읽기는 일반 [`SELECT`](https://dev.mysql.com/doc/refman/8.4/en/select.html){: target="_blank" rel="noopener" }가 조회하는 행에 락을 걸지 않는다는 뜻입니다. 다른 트랜잭션이 그 행을 잠그고 있어도 락이 풀릴 때까지 기다리지 않고 스냅샷에서 볼 수 있는 버전을 읽습니다.
 
-## 격리 수준과 스냅샷의 기준 시점
+즉, **일관된 비잠금 읽기**는 `InnoDB`가 조회 대상 행에 락을 걸거나 다른 트랜잭션의 행 락이 풀리기를 기다리지 않고, MVCC 스냅샷을 기준으로 현재 트랜잭션에 보이는 행 버전을 읽는 방식입니다. 
 
-트랜잭션의 [격리 수준](https://dev.mysql.com/doc/refman/8.4/en/glossary.html#glos_isolation_level){: target="_blank" rel="noopener" }이 기본값인 [`REPEATABLE READ`](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html#isolevel_repeatable-read){: target="_blank" rel="noopener" }라면, 같은 트랜잭션 안의 모든 일관된 읽기는 해당 트랜잭션에서 ==처음 일관된 읽기를 수행할 때 설정된 스냅샷을 읽습니다.==
-현재 트랜잭션을 커밋한 뒤 새 쿼리를 실행하면 더 새로운 스냅샷을 얻을 수 있습니다.
+## 이걸 왜 알아야 할까?
 
-[`READ COMMITTED`](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html#isolevel_read-committed){: target="_blank" rel="noopener" } 격리 수준에서는 트랜잭션 안에서 ==일관된 읽기를 수행할 때마다 각각 새로운 스냅샷을 설정하고 읽습니다.==
+InnoDB의 일반 `SELECT`는 다른 트랜잭션의 행 락이 풀리기를 기다리지 않고 스냅샷을 읽습니다. 덕분에 같은 행을 읽고 수정하는 작업이 동시에 진행될 수 있습니다. 스냅샷의 기준 시점을 알면 다음과 같은 상황을 설명할 수 있습니다. [MySQL 8.4 일관된 비잠금 읽기](https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html){: target="_blank" rel="noopener" }
 
-일관된 읽기는 `InnoDB`가 `READ COMMITTED`와 `REPEATABLE READ` 격리 수준에서 일반 [`SELECT`](https://dev.mysql.com/doc/refman/8.4/en/select.html){: target="_blank" rel="noopener" } 문을 처리하는 기본 방식입니다.
-==일관된 읽기는 읽는 행에 S/X 락을 설정하지 않으므로==, 다른 세션은 일관된 읽기가 수행되는 동안에도 해당 테이블의 데이터를 수정할 수 있습니다. 메타데이터 잠금은 별개이며, 아래 DDL 절에서 설명합니다.
+- **다른 트랜잭션의 커밋이 바로 보이지 않을 수 있습니다.** 기본 격리 수준인 `REPEATABLE READ`에서는 보통 첫 일반 `SELECT`에서 만든 스냅샷을 같은 트랜잭션의 이후 조회에서도 사용합니다. 다른 요청이 데이터를 수정하고 커밋해도 다시 조회하면 이전 값이 나올 수 있습니다. [MySQL 8.4 트랜잭션 격리 수준](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html){: target="_blank" rel="noopener" }
+- **조회 결과와 실제 수정 대상이 다를 수 있습니다.** `UPDATE`와 `DELETE`는 앞선 일반 `SELECT`의 스냅샷과 별개로 대상을 판단합니다. 예를 들어 조회할 때 주문이 `PENDING`이었어도 이미 결제됐을 수 있으므로, 취소 쿼리의 `WHERE`에 `status = 'PENDING'`을 넣고 변경된 행 수를 확인합니다. 읽은 행을 후속 작업이 끝날 때까지 보호해야 한다면 `FOR UPDATE`를 사용할 수 있습니다. [일관된 비잠금 읽기](https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html){: target="_blank" rel="noopener" }, [잠금 읽기](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html){: target="_blank" rel="noopener" }
+- **조회만 한 트랜잭션도 운영에 영향을 줄 수 있습니다.** `REPEATABLE READ`의 스냅샷이 오래 유지되면 해당 스냅샷에 필요한 이전 행 버전을 Undo 로그에서 정리하는 시점이 늦어질 수 있습니다. 조회한 테이블의 메타데이터 잠금(MDL)도 트랜잭션이 끝날 때까지 유지되므로, 다른 세션의 `ALTER TABLE`이 대기할 수 있습니다. [Purge 설정](https://dev.mysql.com/doc/refman/8.4/en/innodb-purge-configuration.html){: target="_blank" rel="noopener" }, [메타데이터 잠금](https://dev.mysql.com/doc/refman/8.4/en/metadata-locking.html){: target="_blank" rel="noopener" }
 
-기본 격리 수준인 `REPEATABLE READ`를 사용한다고 가정해 보겠습니다.
+## 스냅샷은 언제 만들어지고 언제 바뀔까?
 
-일관된 읽기, 즉 일반적인 `SELECT` 문을 처음 실행하면 `InnoDB`는 트랜잭션에 기준 시점을 부여하고, 쿼리는 그 시점을 기준으로 데이터베이스를 봅니다.
-기준 시점이 부여된 후 다른 트랜잭션이 행을 삭제하고 커밋하더라도, 현재 트랜잭션에서는 그 행이 삭제된 것으로 보이지 않습니다. 삽입과 수정도 마찬가지로 처리됩니다.
+`REPEATABLE READ`에서는 보통 트랜잭션의 첫 일반 `SELECT`가 스냅샷을 만들고, 이후 일반 `SELECT`도 그 스냅샷을 재사용합니다. `READ COMMITTED`에서는 같은 트랜잭션 안에서도 일반 `SELECT`마다 새 스냅샷을 만들므로, 다음 조회에서 그사이에 커밋된 변경을 볼 수 있습니다. [일관된 비잠금 읽기](https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html){: target="_blank" rel="noopener" }
 
-## 공통 실습 환경
+아래 표는 MySQL 8.4 InnoDB에서 세션 A와 B가 각각 `REPEATABLE READ` 트랜잭션을 시작하고, 빈 테이블 `t(i, j)`에 접근할 때의 예상 결과입니다.
 
-아래 예제는 **MySQL 8.4, InnoDB, `REPEATABLE READ`**를 기준으로 합니다. 서로 다른 연결 A와 B에서 같은 실습용 스키마를 사용합니다. 먼저 A에서 다음 스키마와 테이블을 한 번 생성합니다.
-
-```sql
-CREATE DATABASE IF NOT EXISTS consistent_read_lab;
-USE consistent_read_lab;
-
-CREATE TABLE t1 (
-    c1 VARCHAR(20) NOT NULL,
-    c2 VARCHAR(20) NOT NULL
-) ENGINE=InnoDB;
-
-CREATE TABLE t (
-    i INT PRIMARY KEY,
-    j INT NOT NULL
-) ENGINE=InnoDB;
-```
-
-A와 B 각각에서 다음 설정을 실행합니다.
-
-```sql
-USE consistent_read_lab;
-ROLLBACK;
-SET SESSION autocommit = 1;
-SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;
-
-SELECT VERSION(), CONNECTION_ID(), @@session.transaction_isolation;
-```
-
-각 예제는 독립적으로 실행합니다. 다음 예제의 준비 SQL을 실행하기 전에 A와 B의 트랜잭션을 모두 `COMMIT` 또는 `ROLLBACK`으로 종료합니다. `TRUNCATE TABLE`은 실습 데이터를 지우며 암묵적으로 커밋되므로 트랜잭션 밖에서 실행합니다.
-
-SQL의 결과와 시간 순서는 설명용 예시이며, 실제 MySQL 서버에서 실행한 측정 로그는 아닙니다.
-
-## 스냅샷과 DML의 차이
-
-**참고**
-
-데이터베이스 상태의 스냅샷은 트랜잭션 안의 일반 `SELECT` 문에 적용되며, [DML](https://dev.mysql.com/doc/refman/8.4/en/glossary.html#glos_dml){: target="_blank" rel="noopener" } 문에도 반드시 적용되는 것은 아닙니다.
-어떤 트랜잭션에서 행을 삽입하거나 수정한 뒤 커밋하면, 동시에 실행 중인 다른 `REPEATABLE READ` 트랜잭션의 [`DELETE`](https://dev.mysql.com/doc/refman/8.4/en/delete.html){: target="_blank" rel="noopener" }나 [`UPDATE`](https://dev.mysql.com/doc/refman/8.4/en/update.html){: target="_blank" rel="noopener" }는 ==방금 커밋된 행에 영향을 줄 수 있습니다.==
-
-해당 세션에서 그 행을 조회할 수 없더라도 그렇습니다. 트랜잭션이 다른 트랜잭션에서 커밋한 행을 수정하거나 삭제하면, 그 변경 사항은 현재 트랜잭션에서도 보이게 됩니다.
-예를 들어 다음과 같은 상황이 발생할 수 있습니다.
-
-아래 SQL은 세션 A의 동작을 요약한 것입니다. **DELETE 예제와 UPDATE 예제는 각각 별도의 트랜잭션에서 실행**합니다. 각 예제에서 A의 첫 `SELECT`가 0을 반환한 후, B가 조건에 맞는 행을 삽입하고 커밋한 다음 A가 DML을 실행하는 순서입니다.
-
-```sql
-SELECT COUNT(c1) FROM t1 WHERE c1 = 'xyz';
--- 0을 반환합니다. 조건에 맞는 행이 없습니다.
-DELETE FROM t1 WHERE c1 = 'xyz';
--- 다른 트랜잭션이 최근 커밋한 여러 행을 삭제합니다.
-
-SELECT COUNT(c2) FROM t1 WHERE c2 = 'abc';
--- 0을 반환합니다. 조건에 맞는 행이 없습니다.
-UPDATE t1 SET c2 = 'cba' WHERE c2 = 'abc';
--- 10개 행에 영향을 줍니다. 다른 트랜잭션이 방금 'abc' 값을 가진 10개 행을 커밋했습니다.
-SELECT COUNT(c2) FROM t1 WHERE c2 = 'cba';
--- 10을 반환합니다. 현재 트랜잭션은 자신이 방금 수정한 행을 볼 수 있습니다.
-```
-
-두 예제 모두 A에서 아래 준비 SQL을 실행하고, 각 예제의 첫 `SELECT`까지 실행합니다.
-
-```sql
-TRUNCATE TABLE t1;
-START TRANSACTION;
-```
-
-DELETE 예제에서는 A의 첫 `SELECT` 후 **B**에서 다음을 실행합니다. 이후 A에서 `DELETE`를 실행하고 `COMMIT`합니다.
-
-```sql
-START TRANSACTION;
-INSERT INTO t1 (c1, c2) VALUES ('xyz', 'other'), ('xyz', 'other');
-COMMIT;
-```
-
-UPDATE 예제에서는 테이블을 다시 비우고 A의 첫 `SELECT`까지 실행한 뒤, **B**에서 다음을 실행합니다. 이후 A에서 `UPDATE`와 마지막 `SELECT`를 실행하고 `COMMIT`합니다.
-
-```sql
-START TRANSACTION;
-INSERT INTO t1 (c1, c2) VALUES
-    ('other', 'abc'), ('other', 'abc'),
-    ('other', 'abc'), ('other', 'abc'),
-    ('other', 'abc'), ('other', 'abc'),
-    ('other', 'abc'), ('other', 'abc'),
-    ('other', 'abc'), ('other', 'abc');
-COMMIT;
-```
-
-## 새 스냅샷을 얻는 시점
-
-트랜잭션을 커밋한 뒤 다시 `SELECT`를 실행하거나, 새 트랜잭션을 [`START TRANSACTION WITH CONSISTENT SNAPSHOT`](https://dev.mysql.com/doc/refman/8.4/en/commit.html){: target="_blank" rel="noopener" }으로 시작하면 기준 시점을 앞으로 옮길 수 있습니다. `WITH CONSISTENT SNAPSHOT`은 `REPEATABLE READ`에서 트랜잭션 시작과 함께 스냅샷을 만듭니다. ==진행 중인 트랜잭션의 스냅샷만 갱신하는 명령은 아니므로==, 기존 트랜잭션은 먼저 종료합니다.
-
-이를 다중 버전 동시성 제어(multi-versioned concurrency control)라고 합니다.
-
-다음 예제에서 세션 A는 세션 B가 삽입을 커밋하고 세션 A도 커밋한 뒤에야 B가 삽입한 행을 볼 수 있습니다. 이때 A의 기준 시점은 B의 커밋 이후로 옮겨집니다.
-
-양쪽의 이전 트랜잭션을 종료한 뒤, A에서 `TRUNCATE TABLE t;`을 실행해 빈 테이블을 준비합니다. 아래 표를 **위에서 아래로** 따라가며, 표시된 세션에서 SQL을 실행합니다.
-
-| 실행 세션 | SQL | 결과와 의미 |
+| 세션 | SQL | 예상 결과 |
 | --- | --- | --- |
-| A와 B 각각 | `SET autocommit = 0;` | 자동 커밋을 끕니다. |
-| **A** | `SELECT * FROM t;` | **빈 결과**. A의 첫 스냅샷이 만들어집니다. |
-| **B** | `INSERT INTO t VALUES (1, 2);` | B가 행을 삽입합니다. 아직 커밋하지 않았습니다. |
-| **A** | `SELECT * FROM t;` | **빈 결과**. B의 미커밋 행은 보이지 않습니다. |
-| **B** | `COMMIT;` | B의 삽입이 커밋됩니다. |
-| **A** | `SELECT * FROM t;` | **여전히 빈 결과**. A는 기존 스냅샷을 읽습니다. |
-| **A** | `COMMIT;` | A의 기존 트랜잭션이 종료됩니다. |
-| **A** | `SELECT * FROM t;` | **행 반환: `i = 1`, `j = 2`**. 새 트랜잭션의 첫 조회에서 새 스냅샷을 만듭니다. |
+| A | `SELECT * FROM t;` | 빈 결과. A의 첫 스냅샷이 만들어집니다. |
+| B | `INSERT INTO t (i, j) VALUES (1, 2);` | 행 1건을 삽입합니다. |
+| B | `COMMIT;` | B의 삽입을 커밋합니다. |
+| A | `SELECT * FROM t;` | 여전히 빈 결과. A는 기존 스냅샷을 읽습니다. |
+| A | `COMMIT;` | A의 트랜잭션을 끝냅니다. |
+| A | `SELECT * FROM t;` | 새 스냅샷에서 `i = 1`, `j = 2`인 행을 읽습니다. |
 
-> **==B의 커밋만으로 A의 스냅샷이 바뀌지는 않습니다.==** A도 트랜잭션을 끝내고 다시 조회해야 B가 삽입한 행을 볼 수 있습니다.
+`REPEATABLE READ`에서 `START TRANSACTION WITH CONSISTENT SNAPSHOT`을 사용하면 트랜잭션을 시작하는 즉시 스냅샷을 만듭니다. [트랜잭션 시작 옵션](https://dev.mysql.com/doc/refman/8.4/en/commit.html){: target="_blank" rel="noopener" }
 
-실습을 마치면 A와 B 각각에서 `COMMIT;`과 `SET autocommit = 1;`을 실행해 트랜잭션과 설정을 정리합니다.
+## 일반 SELECT와 UPDATE·DELETE의 차이
 
-## 최신 상태 조회와 잠금 읽기
+`UPDATE`와 `DELETE`는 앞선 일반 `SELECT`의 스냅샷에서 보이지 않던 행도 조건에 맞으면 수정하거나 삭제할 수 있습니다. 같은 트랜잭션의 일반 `SELECT`는 자신이 수정한 행을 커밋 전에도 읽을 수 있습니다. [일관된 비잠금 읽기](https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html){: target="_blank" rel="noopener" }
 
-데이터베이스의 더 최근 커밋 상태를 보고 싶다면 `READ COMMITTED` 격리 수준을 사용하거나, [잠금 읽기(locking read)](https://dev.mysql.com/doc/refman/8.4/en/glossary.html#glos_locking_read){: target="_blank" rel="noopener" }로 최신 행에 접근할 수 있습니다.
+아래 표는 MySQL 8.4 InnoDB에서 세션 A와 B가 각각 `REPEATABLE READ` 트랜잭션을 시작하고, 빈 테이블 `t1(c1, c2)`에 접근할 때의 예상 결과입니다.
 
-```sql
-START TRANSACTION;
-SELECT * FROM t FOR SHARE;
-COMMIT;
-```
+| 세션 | SQL | 예상 결과 |
+| --- | --- | --- |
+| A | `SELECT COUNT(*) FROM t1 WHERE c2 = 'abc';` | 0건 |
+| B | `INSERT INTO t1 (c1, c2) VALUES ('other', 'abc');` 후 `COMMIT;` | 삽입한 행 1건을 커밋합니다. |
+| A | `UPDATE t1 SET c2 = 'cba' WHERE c2 = 'abc';` | B가 삽입한 행 1건을 수정합니다. |
+| A | `SELECT COUNT(*) FROM t1 WHERE c2 = 'cba';` | 자신이 수정한 행 1건을 확인합니다. |
 
-`READ COMMITTED` 격리 수준에서는 트랜잭션 안에서 일관된 읽기를 수행할 때마다 새로운 스냅샷을 설정하고 읽습니다.
-반면 `FOR SHARE`를 사용하면 잠금 읽기가 수행됩니다. 읽으려는 행이 다른 트랜잭션에서 변경되어 아직 커밋되지 않았다면, ==그 트랜잭션이 끝날 때까지 대기한 뒤 최신 값을 읽습니다.== 충돌하는 락이 없다면 바로 진행합니다. [17.7.2.4절 「잠금 읽기」](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html){: target="_blank" rel="noopener" }를 참고하세요.
+대기 중인 주문만 취소할 수 있다면, 취소 `UPDATE`에 `WHERE id = ? AND status = 'PENDING'`을 넣고 변경된 행 수가 1인지 확인합니다. 주문을 먼저 읽고 그 결과에 따라 수정해야 한다면, 같은 트랜잭션에서 `SELECT ... FOR UPDATE`로 읽어 트랜잭션이 끝날 때까지 다른 트랜잭션의 수정을 막을 수 있습니다. [잠금 읽기](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html){: target="_blank" rel="noopener" }
 
-## DDL과 일관된 읽기의 한계
+## 오래 열린 조회 트랜잭션이 운영에 미치는 영향
 
-일관된 읽기는 특정 DDL 문에 걸쳐서는 동작하지 않습니다.
+`REPEATABLE READ`에서 조회 트랜잭션이 스냅샷을 오래 유지하면, InnoDB는 그 스냅샷에 필요한 이전 행 버전을 Undo 로그에 보관해야 합니다. 그동안 다른 트랜잭션의 수정과 삭제가 계속되면 이전 행 버전의 정리(Purge)가 늦어져 Undo 로그가 쌓일 수 있습니다. [Purge 설정](https://dev.mysql.com/doc/refman/8.4/en/innodb-purge-configuration.html){: target="_blank" rel="noopener" }
 
-- [`DROP TABLE`](https://dev.mysql.com/doc/refman/8.4/en/drop-table.html){: target="_blank" rel="noopener" }에 걸쳐서는 일관된 읽기가 동작하지 않습니다. MySQL은 삭제된 테이블을 사용할 수 없으며, `InnoDB`가 그 테이블을 제거하기 때문입니다.
-- 원본 테이블의 임시 복사본을 만들고, 복사본이 완성되면 원본 테이블을 삭제하는 방식의 [`ALTER TABLE`](https://dev.mysql.com/doc/refman/8.4/en/alter-table.html){: target="_blank" rel="noopener" } 작업에 걸쳐서도 일관된 읽기가 동작하지 않습니다.
-    - 트랜잭션 안에서 일관된 읽기를 다시 실행하면 새 테이블의 행은 보이지 않습니다. 트랜잭션의 스냅샷을 만들 당시에는 그 행들이 존재하지 않았기 때문입니다.
-    - 이 경우 트랜잭션은 [`ER_TABLE_DEF_CHANGED`](https://dev.mysql.com/doc/mysql-errors/8.4/en/server-error-reference.html#error_er_table_def_changed){: target="_blank" rel="noopener" } 오류를 반환합니다. 오류 메시지는 “Table definition has changed, please retry transaction”(테이블 정의가 변경되었습니다. 트랜잭션을 다시 시도하세요)입니다.
+일반 `SELECT`로 접근한 테이블의 메타데이터 잠금(MDL)은 트랜잭션이 끝날 때까지 유지됩니다. 그사이에 다른 세션이 같은 테이블에 `ALTER TABLE`이나 `DROP TABLE`을 실행하면 필요한 메타데이터 잠금을 얻을 때까지 대기할 수 있습니다. [메타데이터 잠금](https://dev.mysql.com/doc/refman/8.4/en/metadata-locking.html){: target="_blank" rel="noopener" }
 
-다만 ==이미 트랜잭션에서 접근한 테이블은 메타데이터 잠금(MDL)으로 보호됩니다.== 다른 세션의 `DROP TABLE`이나 테이블 정의를 바꾸는 DDL은 해당 트랜잭션이 종료될 때까지 기다릴 수 있습니다. 비잠금 읽기라는 표현이 DDL과도 아무 잠금 없이 공존한다는 뜻은 아닙니다. [Metadata Locking](https://dev.mysql.com/doc/refman/8.4/en/metadata-locking.html){: target="_blank" rel="noopener" }을 참고하세요.
-
-## 다른 문장 안에 포함된 SELECT
-
-`FOR UPDATE`나 `FOR SHARE`를 지정하지 않은 [`INSERT INTO ... SELECT`](https://dev.mysql.com/doc/refman/8.4/en/insert.html){: target="_blank" rel="noopener" }, [`UPDATE ... (SELECT)`](https://dev.mysql.com/doc/refman/8.4/en/update.html){: target="_blank" rel="noopener" }, [`CREATE TABLE ... SELECT`](https://dev.mysql.com/doc/refman/8.4/en/create-table.html){: target="_blank" rel="noopener" } 같은 구문의 `SELECT`에서는 읽기 방식이 달라집니다.
-
-- 기본적으로 `InnoDB`는 이러한 문장에 더 강한 잠금을 사용하며, `SELECT` 부분은 `READ COMMITTED`처럼 동작합니다. 즉, 일반 `REPEATABLE READ` 조회의 ==기존 스냅샷을 계속 재사용하는 것으로 해석해서는 안 됩니다.== 예를 들어 `INSERT INTO ... SELECT`는 `REPEATABLE READ`에서 원본 테이블에 공유 넥스트 키 락을 설정할 수 있습니다.
-- 이러한 경우에 조회 대상 테이블에서 비잠금 읽기를 수행하려면 트랜잭션의 격리 수준을 [`READ UNCOMMITTED`](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html#isolevel_read-uncommitted){: target="_blank" rel="noopener" } 또는 [`READ COMMITTED`](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html#isolevel_read-committed){: target="_blank" rel="noopener" }로 설정합니다. `READ UNCOMMITTED`에서는 커밋되지 않은 데이터도 읽을 수 있다는 차이가 있습니다. ==조회 대상의 비잠금 읽기와 별개로, 삽입·갱신 대상에는 필요한 락이 설정됩니다.==
-
-구문별 잠금 동작은 [Locks Set by Different SQL Statements in InnoDB](https://dev.mysql.com/doc/refman/8.4/en/innodb-locks-set.html){: target="_blank" rel="noopener" }를 참고하세요.
-
-참고: MySQL 8.4 공식 문서 [Consistent Nonlocking Reads](https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html){: target="_blank" rel="noopener" }.
+스냅샷을 만든 뒤 복사 방식의 `ALTER TABLE`로 교체된 테이블을 그 스냅샷으로 읽으면 `ER_TABLE_DEF_CHANGED` 오류가 발생할 수 있습니다. [DDL과 일관된 읽기](https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html){: target="_blank" rel="noopener" }
