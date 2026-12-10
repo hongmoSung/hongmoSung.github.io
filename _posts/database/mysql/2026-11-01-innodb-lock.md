@@ -4,7 +4,7 @@ date: 2026-11-01
 categories:
   - database
   - mysql
-tags: ["쉬운코드", "Lock"]
+tags: ["Lock"]
 toc: true
 toc_sticky: true
 excerpt: "InnoDB의 락 구현과 공유·배타·의도·레코드·갭·넥스트 키·삽입 의도 락을 MySQL 8.4 기준으로 정리한다."

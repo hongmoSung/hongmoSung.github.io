@@ -4,7 +4,7 @@ date: 2026-11-09
 categories:
   - database
   - mysql
-tags: ["쉬운코드", "MVCC"]
+tags: ["MVCC"]
 toc: true
 toc_sticky: true
 excerpt: "MySQL 8.4의 일관된 비잠금 읽기와 스냅샷 기준 시점, 자신의 변경 사항, DML·잠금 읽기·DDL에서의 차이를 정리한다."
