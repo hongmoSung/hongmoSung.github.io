@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 550" width="900" height="550" role="img" aria-labelledby="title desc" lang="ko">
+  <title id="title">도쿄 OCI 전환 전후의 홈서버 API 요청 경로</title>
+  <desc id="desc">클라이언트는 Cloudflare DNS에서 api.example.com을 조회한다. 왼쪽은 Cloudflare 프록시에서 TLS 연결을 종료하고 Cloudflare Tunnel로 요청을 보내던 경로다. 오른쪽은 도쿄 OCI의 Caddy에서 TLS 연결을 종료하고 Tailscale(WireGuard)로 요청을 보내는 경로다. 두 경로 모두 홈서버의 같은 API에 도달한다.</desc>
+  <defs>
+    <style>
+      text { font: 500 30px -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; fill: #172c47 }
+      .heading { font-size: 33px; font-weight: 700 }
+      .label { font-size: 32px; font-weight: 700 }
+      .stage { font-size: 31px; font-weight: 700 }
+      .tls { font-size: 32px; text-anchor: middle }
+      .address { font: 29px ui-monospace, Menlo, Consolas, monospace }
+      .muted { fill: #4a6079 }
+      .blue { fill: #1156bb }
+      .orange { fill: #a54609 }
+      .wire { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round }
+      .before { stroke: #dc6b14; marker-end: url(#orange) }
+      .after { stroke: #246be2; marker-end: url(#blue) }
+      .icon { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+    </style>
+    <marker id="blue" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
+      <path d="M0 0 5 2.5 0 5Z" fill="#246be2"/>
+    </marker>
+    <marker id="orange" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
+      <path d="M0 0 5 2.5 0 5Z" fill="#dc6b14"/>
+    </marker>
+    <marker id="gray" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
+      <path d="M0 0 5 2.5 0 5Z" fill="#63778e"/>
+    </marker>
+    <linearGradient id="silver" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#b8c6d6"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="1" y="1" width="898" height="548" rx="24" fill="#fff" stroke="#dce4ed" stroke-width="2"/>
+
+  <!-- The DNS lookup is independent of both HTTPS paths. -->
+  <g transform="translate(28 33)" class="icon" stroke="#263d5d">
+    <rect x="6" y="1" width="65" height="44" rx="5" fill="#ebf3ff"/>
+    <path d="M6 45 0 52Q0 56 5 56H72Q77 56 77 52L71 45Z" fill="#cedaed"/>
+    <path d="M27 16 19 23 27 30M50 16 58 23 50 30M42 13 35 33" stroke="#2158ab"/>
+  </g>
+  <text x="123" y="53" class="heading">클라이언트</text>
+  <text x="123" y="90" class="address muted">api.example.com</text>
+  <path d="M402 73H550" class="wire" stroke="#63778e" stroke-dasharray="5 8" marker-end="url(#gray)"/>
+  <text x="476" y="55" text-anchor="middle" class="muted">DNS 조회</text>
+  <g transform="translate(599 62)" class="icon" stroke="#516886">
+    <circle r="25" fill="#f3f7fb"/>
+    <ellipse rx="11" ry="25"/>
+    <path d="M-23-8H23M-23 8H23"/>
+  </g>
+  <text x="640" y="73" class="label">Cloudflare DNS</text>
+
+  <!-- The client connects to a different TLS endpoint after the switch. -->
+  <path d="M230 103V122" class="wire" stroke="#263d5d"/>
+  <path d="M230 122V158" class="wire before"/>
+  <path d="M230 122H652Q670 122 670 140V158" class="wire after"/>
+  <circle cx="230" cy="122" r="6" fill="#263d5d"/>
+
+  <rect x="28" y="166" width="404" height="154" rx="17" fill="#fff5e7" stroke="#eda051" stroke-width="2"/>
+  <g transform="translate(47 184)" class="icon" stroke="#c75a0e">
+    <path d="M18 57C-5 57-5 24 17 24C22-5 63-5 69 25C92 27 90 57 70 57Z" fill="#ffd599"/>
+    <path d="M22 35H61L53 27M61 45H22L30 53" stroke="#9d4005"/>
+  </g>
+  <text x="145" y="204" class="stage orange">전환 전</text>
+  <text x="145" y="246" class="heading orange">Cloudflare 프록시</text>
+  <path d="M48 262H412" stroke="#edb880" stroke-width="2"/>
+  <text x="230" y="303" class="tls">Cloudflare에서 TLS 종료</text>
+
+  <rect x="468" y="166" width="404" height="154" rx="17" fill="#edf5ff" stroke="#6499ee" stroke-width="2"/>
+  <g transform="translate(493 179)" class="icon" stroke="#1c60c6">
+    <path d="M0 20 13 4H62L73 20" fill="#c1dbff"/>
+    <rect y="20" width="73" height="22" rx="5" fill="#fff"/>
+    <rect y="45" width="73" height="22" rx="5" fill="#fff"/>
+    <path d="M11 31H29M11 56H29M55 31H60M55 56H60"/>
+  </g>
+  <text x="588" y="204" class="stage blue">전환 후</text>
+  <text x="588" y="246" class="heading blue">도쿄 OCI</text>
+  <path d="M488 262H852" stroke="#91b6ef" stroke-width="2"/>
+  <text x="670" y="303" class="tls">Caddy에서 TLS 종료</text>
+
+  <g text-anchor="middle">
+    <path d="M230 321V350M230 396V430" class="wire before"/>
+    <text x="230" y="385" class="label orange">Cloudflare Tunnel</text>
+    <path d="M670 321V350M670 396V430" class="wire after"/>
+    <text x="670" y="385" class="label blue">Tailscale · WireGuard</text>
+  </g>
+
+  <rect x="28" y="438" width="844" height="86" rx="17" fill="#f3f6fa" stroke="#c5d1df" stroke-width="2"/>
+  <g class="icon" stroke="#536982" transform="translate(359 461) scale(1.5)">
+    <path d="M1 12 8 3Q9 1 13 1H38Q42 1 43 3L50 12" fill="#e1e9f2"/>
+    <rect y="12" width="51" height="14" rx="4" fill="url(#silver)"/>
+    <path d="M8 19H12M17 19H21"/>
+    <circle cx="43" cy="19" r="1.6" fill="#364762" stroke="none"/>
+  </g>
+  <text x="457" y="493" class="heading">홈서버</text>
+</svg>

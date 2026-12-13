@@ -102,3 +102,9 @@ mark {
   border-radius: 3px;
   font-weight: 500;
 }
+
+@media (max-width: 600px) {
+  .oci-diagram > a {
+    margin-inline: -2em;
+  }
+}

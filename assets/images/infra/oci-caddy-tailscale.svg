@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 510" width="900" height="510" role="img" aria-labelledby="title desc" lang="ko">
+  <title id="title">도쿄 OCI의 Caddy와 홈서버 사이의 HTTP 전달 및 WireGuard 암호화</title>
+  <desc id="desc">클라이언트는 프록시가 꺼진 Cloudflare DNS에서 api.example.com을 조회해 도쿄 VM의 고정 공인 IP를 받는다. 클라이언트의 HTTPS 요청을 받는 Caddy는 인증서를 자동으로 발급·갱신한다. Caddy가 홈서버로 전달하는 HTTP 트래픽은 Tailscale이 WireGuard로 암호화한다. 집 공유기에는 포트를 열지 않는다.</desc>
+  <defs>
+    <style>
+      text { font: 500 30px -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; fill: #172c47; text-anchor: middle }
+      .heading { font-size: 33px; font-weight: 700 }
+      .address { font: 31px ui-monospace, Menlo, Consolas, monospace }
+      .note { fill: #4a6079 }
+      .public { fill: #1156bb }
+      .private { fill: #086959 }
+      .line { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3 }
+      .dns { stroke: #63778e; stroke-dasharray: 6 9; marker-end: url(#gray) }
+    </style>
+    <marker id="gray" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
+      <path d="M0 0 5 2.5 0 5Z" fill="#63778e"/>
+    </marker>
+    <marker id="blue" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
+      <path d="M0 0 5 2.5 0 5Z" fill="#246be2"/>
+    </marker>
+    <marker id="green" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
+      <path d="M0 0 5 2.5 0 5Z" fill="#108573"/>
+    </marker>
+    <linearGradient id="silver" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#b8c6d6"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="1" y="1" width="898" height="508" rx="24" fill="#fff" stroke="#dce4ed" stroke-width="2"/>
+
+  <!-- DNS resolves the address without proxying the HTTPS request. -->
+  <g class="line" transform="translate(142 37) scale(1.15)" stroke="#263d5d">
+    <rect x="6" y="1" width="65" height="44" rx="5" fill="#ebf3ff"/>
+    <path d="M6 45 0 52Q0 56 5 56H72Q77 56 77 52L71 45Z" fill="#cedaed"/>
+    <path d="M27 16 19 23 27 30M50 16 58 23 50 30M42 13 35 33" stroke="#2158ab"/>
+  </g>
+  <text x="186" y="145" class="heading">클라이언트</text>
+  <g class="line dns">
+    <path d="M282 73H618"/>
+    <path d="M618 105H282"/>
+  </g>
+  <text x="450" y="54" class="address">api.example.com</text>
+  <text x="450" y="145" class="note">VM의 고정 공인 IP</text>
+  <g class="line" transform="translate(748 69)" stroke="#516886">
+    <circle r="32" fill="#f3f7fb"/>
+    <ellipse rx="14" ry="32"/>
+    <path d="M-30-11H30M-30 11H30"/>
+  </g>
+  <text x="748" y="145" class="heading">Cloudflare DNS</text>
+  <text x="748" y="184" class="note">프록시 꺼짐</text>
+
+  <path d="M186 164V247" class="line" stroke="#246be2" marker-end="url(#blue)"/>
+  <text x="213" y="215" class="heading public" style="text-anchor:start">HTTPS 요청</text>
+
+  <!-- Caddy runs on the publicly reachable VM. -->
+  <rect x="24" y="256" width="324" height="230" rx="18" fill="#edf5ff" stroke="#6499ee" stroke-width="2"/>
+  <g class="line" transform="translate(45 276) scale(.78)" stroke="#1c60c6">
+    <path d="M0 20 13 4H62L73 20" fill="#c1dbff"/>
+    <rect y="20" width="73" height="22" rx="5" fill="#fff"/>
+    <rect y="45" width="73" height="22" rx="5" fill="#fff"/>
+    <path d="M11 31H29M11 56H29M55 31H60M55 56H60"/>
+  </g>
+  <text x="221" y="314" class="heading public">도쿄 OCI VM</text>
+  <rect x="40" y="347" width="292" height="123" rx="12" fill="#fff" stroke="#aacbf8" stroke-width="2"/>
+  <text x="186" y="383" class="heading public">Caddy</text>
+  <text x="186" y="419">리버스 프록시</text>
+  <text x="186" y="456" class="note">인증서 자동 발급·갱신</text>
+
+  <!-- Tailscale encrypts the HTTP traffic between Caddy and the home server. -->
+  <text x="484" y="307" class="heading private">HTTP 전달</text>
+  <path d="M349 361H612" class="line" stroke="#108573" marker-end="url(#green)"/>
+  <g class="line" transform="translate(484 361)" stroke="#108573">
+    <circle r="30" fill="#e4f8f3" stroke="none"/>
+    <path d="M-10-4V-10A10 10 0 0 1 10-10V-4"/>
+    <rect x="-15" y="-4" width="30" height="22" rx="4" fill="#fff"/>
+    <path d="M0 4V10"/>
+  </g>
+  <text x="484" y="428" class="heading private">Tailscale</text>
+  <text x="484" y="466" class="private">WireGuard 암호화</text>
+
+  <rect x="620" y="256" width="256" height="230" rx="18" fill="#f3f6fa" stroke="#c5d1df" stroke-width="2"/>
+  <g class="line" stroke="#536982" transform="translate(706 286) scale(1.65)" style="stroke-width:2">
+    <path d="M1 12 8 3Q9 1 13 1H38Q42 1 43 3L50 12" fill="#e1e9f2"/>
+    <rect y="12" width="51" height="14" rx="4" fill="url(#silver)"/>
+    <path d="M8 19H12M17 19H21"/>
+    <circle cx="43" cy="19" r="1.6" fill="#364762" stroke="none"/>
+  </g>
+  <text x="748" y="376" class="heading">홈서버</text>
+  <path d="M640 400H856" stroke="#c5d1df" stroke-width="2"/>
+  <text x="748" y="452" class="note">공유기 포트 미개방</text>
+</svg>
