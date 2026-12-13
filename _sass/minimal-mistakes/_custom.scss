@@ -94,6 +94,12 @@
   }
 }
 
+/* 게시글 본문은 단어 단위로 줄바꿈 */
+.page__content--post {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 /* 하이라이트 스타일 */
 mark {
   background-color: #fff3cd;
