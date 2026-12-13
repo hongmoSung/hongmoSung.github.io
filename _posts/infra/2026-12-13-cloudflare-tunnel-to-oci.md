@@ -1,6 +1,6 @@
 ---
 title: "Cloudflare Tunnel에서 OCI 무료 VM으로 홈서버 진입점을 옮긴 이유"
-date: 2026-12-12
+date: 2026-12-13
 categories:
   - infra
 tags: ["OCI", "Network", "Tailscale", "Caddy", "Cloudflare"]
@@ -19,7 +19,7 @@ excerpt: "홈서버의 API는 그대로 두고 진입점을 Cloudflare Tunnel에
 
 그래서 운영 주소로 `/actuator/health`도 호출해 봤다. 서버 상태를 확인하는 요청인데도 새로 연결하면 첫 바이트를 받기까지 수백 ms가 걸렸다.
 
-클라이언트와 홈서버 사이에서 요청과 응답이 오가는 데 얼마나 걸리는지 궁금해졌다. ==홈서버의 앱과 DB는 건드리지 않고, 트래픽이 지나가는 구간만 바꾸면 얼마나 빨라질까?==
+결국 문제는 애플리케이션이 아니라 네트워크 구간에 있을 가능성이 컸다. ==홈서버의 앱과 DB는 건드리지 않고, 트래픽이 지나가는 구간만 바꾸면 얼마나 빨라질까?==
 
 ## Cloudflare Tunnel에서 요청은 어디를 거칠까?
 
